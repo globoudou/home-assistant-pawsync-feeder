@@ -9,12 +9,13 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import PawsyncClient, PawsyncDevice
-from .const import DEFAULT_SLEEP_END, DEFAULT_SLEEP_START
+from .const import DOMAIN
 from .coordinator import PawsyncConfigEntry, PawsyncCoordinator
-from .entity import PawsyncEntity, as_bool, setup_device_entities
+from .entity import PawsyncEntity, as_bool, as_int, setup_device_entities
 
 PARALLEL_UPDATES = 1
 
@@ -24,14 +25,33 @@ def sleep_mode(d: PawsyncDevice) -> dict[str, Any]:
     return sm if isinstance(sm, dict) else {}
 
 
-def _set_sleep(client: PawsyncClient, d: PawsyncDevice, on: bool) -> Awaitable[None]:
+def sleep_schedule(d: PawsyncDevice) -> tuple[bool, int, int] | None:
+    """Return (enabled, start, end) only when the device reported all three.
+
+    The device rejects a sleep-mode command unless it carries the full schedule, so we
+    never fill gaps with made-up times: that would overwrite the schedule set in the app.
+    """
     sm = sleep_mode(d)
-    return client.set_sleep_mode(
-        d,
-        on,
-        sm.get("startClkSec", DEFAULT_SLEEP_START),
-        sm.get("endClkSec", DEFAULT_SLEEP_END),
-    )
+    enabled = as_bool(sm.get("enable"))
+    start = as_int(sm.get("startClkSec"))
+    end = as_int(sm.get("endClkSec"))
+    if enabled is None or start is None or end is None:
+        return None
+    return enabled, start, end
+
+
+def require_sleep_schedule(d: PawsyncDevice) -> tuple[bool, int, int]:
+    schedule = sleep_schedule(d)
+    if schedule is None:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="sleep_schedule_unknown"
+        )
+    return schedule
+
+
+def _set_sleep(client: PawsyncClient, d: PawsyncDevice, on: bool) -> Awaitable[None]:
+    _, start, end = require_sleep_schedule(d)
+    return client.set_sleep_mode(d, on, start, end)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -39,6 +59,7 @@ class PawsyncSwitchDescription(SwitchEntityDescription):
     value_fn: Callable[[PawsyncDevice], bool | None]
     set_fn: Callable[[PawsyncClient, PawsyncDevice, bool], Awaitable[None]]
     optimistic_fn: Callable[[bool], dict[str, Any]]
+    available_fn: Callable[[PawsyncDevice], bool] = lambda d: True
 
 
 def _int_flag(d: PawsyncDevice, key: str) -> bool | None:
@@ -76,6 +97,7 @@ SWITCHES: tuple[PawsyncSwitchDescription, ...] = (
         value_fn=lambda d: as_bool(sleep_mode(d).get("enable")),
         set_fn=_set_sleep,
         optimistic_fn=lambda on: {"sleepMode": {"enable": int(on)}},
+        available_fn=lambda d: sleep_schedule(d) is not None,
     ),
 )
 
@@ -104,6 +126,10 @@ class PawsyncSwitch(PawsyncEntity, SwitchEntity):
     ) -> None:
         super().__init__(coordinator, device, description.key)
         self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.entity_description.available_fn(self.device)
 
     @property
     def is_on(self) -> bool | None:

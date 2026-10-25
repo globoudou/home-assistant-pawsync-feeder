@@ -52,7 +52,7 @@ It builds on the cloud protocol reverse-engineered by the community
 ### HACS (recommended)
 
 1. In HACS, open the **⋮** menu → **Custom repositories**.
-2. Add `https://github.com/globoudou/pawsync_feeder`, type **Integration**.
+2. Add `https://github.com/globoudou/home-assistant-pawsync-feeder`, type **Integration**.
 3. Search for **Pawsync Feeder** and click **Download**.
 4. Restart Home Assistant.
 
@@ -121,7 +121,7 @@ actions:
 ## Troubleshooting
 
 Download the diagnostics from the integration's **⋮** menu (credentials and personal data are redacted) and
-attach them to an [issue](https://github.com/globoudou/pawsync_feeder/issues).
+attach them to an [issue](https://github.com/globoudou/home-assistant-pawsync-feeder/issues).
 
 ## Development
 
@@ -132,5 +132,5 @@ pytest tests
 
 [hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5.svg
 [hacs-url]: https://hacs.xyz/docs/faq/custom_repositories
-[validate-badge]: https://github.com/globoudou/pawsync_feeder/actions/workflows/validate.yaml/badge.svg
-[validate-url]: https://github.com/globoudou/pawsync_feeder/actions/workflows/validate.yaml
+[validate-badge]: https://github.com/globoudou/home-assistant-pawsync-feeder/actions/workflows/validate.yaml/badge.svg
+[validate-url]: https://github.com/globoudou/home-assistant-pawsync-feeder/actions/workflows/validate.yaml

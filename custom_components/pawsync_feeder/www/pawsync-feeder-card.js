@@ -4,6 +4,11 @@
  */
 const DOMAIN = "pawsync_feeder";
 
+// Every dynamic value (device names, titles, entity states, translations) goes
+// through esc() before being placed in innerHTML.
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
 const T = {
   fr: {
     hopper: "Réservoir", bowl: "Gamelle", next: "Prochain repas", eaten: "Mangé aujourd'hui",
@@ -136,7 +141,7 @@ class PawsyncFeederCard extends HTMLElement {
     const t = this._t;
     const deviceId = this._deviceId();
     if (!deviceId) {
-      this.shadowRoot.innerHTML = `<ha-card><div class="empty">${t.noDevice}</div></ha-card>`;
+      this.shadowRoot.innerHTML = `<ha-card><div class="empty">${esc(t.noDevice)}</div></ha-card>`;
       return;
     }
     const m = this._entities(deviceId);
@@ -163,10 +168,10 @@ class PawsyncFeederCard extends HTMLElement {
     if (desiccant) alerts.push(["mdi:water-alert", t.desiccant]);
 
     const stat = (icon, label, value, key) => `
-      <button class="stat" data-more="${m[key] || ""}">
-        <ha-icon icon="${icon}"></ha-icon>
-        <span class="label">${label}</span>
-        <span class="value">${value}</span>
+      <button class="stat" data-more="${esc(m[key])}">
+        <ha-icon icon="${esc(icon)}"></ha-icon>
+        <span class="label">${esc(label)}</span>
+        <span class="value">${esc(value)}</span>
       </button>`;
 
     this.shadowRoot.innerHTML = `
@@ -208,17 +213,17 @@ class PawsyncFeederCard extends HTMLElement {
       <ha-card>
       <div class="head">
         <ha-icon icon="mdi:cat"></ha-icon>
-        <div class="title">${title}</div>
-        <div class="dot" title="${online ? "online" : t.offline}"></div>
+        <div class="title">${esc(title)}</div>
+        <div class="dot" title="${esc(online ? "online" : t.offline)}"></div>
       </div>
-      ${alerts.length ? `<div class="alerts">${alerts.map(([i, l]) => `<div class="alert"><ha-icon icon="${i}"></ha-icon>${l}</div>`).join("")}</div>` : ""}
+      ${alerts.length ? `<div class="alerts">${alerts.map(([i, l]) => `<div class="alert"><ha-icon icon="${esc(i)}"></ha-icon>${esc(l)}</div>`).join("")}</div>` : ""}
       <div class="bars">
-        <div class="bar" data-more="${m["sensor.hopper_level"] || ""}">
-          <div class="row"><span>${t.hopper}</span><b>${hopper == null ? "—" : Math.round(hopper) + " %"}</b></div>
+        <div class="bar" data-more="${esc(m["sensor.hopper_level"])}">
+          <div class="row"><span>${esc(t.hopper)}</span><b>${hopper == null ? "—" : Math.round(hopper) + " %"}</b></div>
           <div class="track"><div class="fill" style="width:${hopperPct}%;background:${hopperColor}"></div></div>
         </div>
-        <div class="bar" data-more="${m["sensor.bowl_weight"] || ""}">
-          <div class="row"><span>${t.bowl}</span><b>${this._fmt(m, "sensor.bowl_weight")}</b></div>
+        <div class="bar" data-more="${esc(m["sensor.bowl_weight"])}">
+          <div class="row"><span>${esc(t.bowl)}</span><b>${esc(this._fmt(m, "sensor.bowl_weight"))}</b></div>
           <div class="track"><div class="fill" style="width:${bowlPct}%;background:var(--primary-color)"></div></div>
         </div>
       </div>
@@ -232,19 +237,19 @@ class PawsyncFeederCard extends HTMLElement {
       </div>
       <div class="actions">
         <button class="btn feed ${confirming ? "confirm" : ""}" id="feed" ${!online || !m["button.feed"] ? "disabled" : ""}>
-          <ha-icon icon="mdi:food-drumstick"></ha-icon>${confirming ? t.confirm : t.feed}
+          <ha-icon icon="mdi:food-drumstick"></ha-icon>${esc(confirming ? t.confirm : t.feed)}
         </button>
-        <div class="portion" title="${t.portion}">
+        <div class="portion" title="${esc(t.portion)}">
           <button id="minus"><ha-icon icon="mdi:minus"></ha-icon></button>
           <span>${portion == null ? "—" : Math.round(portion) + " g"}</span>
           <button id="plus"><ha-icon icon="mdi:plus"></ha-icon></button>
         </div>
-        <button class="btn" id="call" title="${t.call}" ${!online || !m["button.meal_call"] ? "disabled" : ""}><ha-icon icon="mdi:bullhorn"></ha-icon></button>
+        <button class="btn" id="call" title="${esc(t.call)}" ${!online || !m["button.meal_call"] ? "disabled" : ""}><ha-icon icon="mdi:bullhorn"></ha-icon></button>
       </div>
-      ${sleep ? `
+      ${sleep && sleep.state !== "unavailable" ? `
       <div class="sleep" id="sleep">
-        <div class="lbl"><ha-icon icon="${sleep.state === "on" ? "mdi:sleep" : "mdi:sleep-off"}"></ha-icon>${t.sleep}
-          <span style="color:var(--secondary-text-color);font-size:.85em">${this._fmt(m, "time.sleep_start").slice(0, 5)} → ${this._fmt(m, "time.sleep_end").slice(0, 5)}</span></div>
+        <div class="lbl"><ha-icon icon="${sleep.state === "on" ? "mdi:sleep" : "mdi:sleep-off"}"></ha-icon>${esc(t.sleep)}
+          <span style="color:var(--secondary-text-color);font-size:.85em">${esc(this._fmt(m, "time.sleep_start").slice(0, 5))} → ${esc(this._fmt(m, "time.sleep_end").slice(0, 5))}</span></div>
         <ha-switch ${sleep.state === "on" ? "checked" : ""}></ha-switch>
       </div>` : ""}
       </ha-card>
@@ -313,6 +318,6 @@ if (!window.customCards.some((c) => c.type === CARD_TAG)) {
     name: "Pawsync Feeder",
     description: "Pawsync smart pet feeder",
     preview: true,
-    documentationURL: "https://github.com/globoudou/pawsync_feeder",
+    documentationURL: "https://github.com/globoudou/home-assistant-pawsync-feeder",
   });
 }

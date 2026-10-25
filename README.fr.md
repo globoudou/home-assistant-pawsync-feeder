@@ -50,7 +50,7 @@ Elle repose sur le protocole cloud découvert par la communauté
 ### HACS (recommandé)
 
 1. Dans HACS, menu **⋮** → **Dépôts personnalisés**.
-2. Ajoutez `https://github.com/globoudou/pawsync_feeder`, type **Intégration**.
+2. Ajoutez `https://github.com/globoudou/home-assistant-pawsync-feeder`, type **Intégration**.
 3. Cherchez **Pawsync Feeder** puis **Télécharger**.
 4. Redémarrez Home Assistant.
 
@@ -120,7 +120,7 @@ actions:
 ## Dépannage
 
 Téléchargez les diagnostics depuis le menu **⋮** de l'intégration (identifiants et données personnelles masqués)
-et joignez-les à un [ticket](https://github.com/globoudou/pawsync_feeder/issues).
+et joignez-les à un [ticket](https://github.com/globoudou/home-assistant-pawsync-feeder/issues).
 
 ## Développement
 

@@ -153,15 +153,16 @@ async def test_card_served(hass: HomeAssistant, cloud, hass_client) -> None:
     from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
     from homeassistant.setup import async_setup_component
 
+    # A copy left by 1.3.1-1.3.3 in config/www must be cleaned up, and nothing new written.
+    legacy = Path(hass.config.path("www", "pawsync_feeder", "pawsync-feeder-card.js"))
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_text("/* old pawsync-feeder-card copy */")
     assert await async_setup_component(hass, "frontend", {})
     await _setup(hass)
     urls = hass.data[DATA_EXTRA_MODULE_URL].urls
-    assert any(
-        u.startswith(("/pawsync_feeder/pawsync-feeder-card.js", "/local/pawsync_feeder/pawsync-feeder-card.js"))
-        for u in urls
-    )
-    copy = Path(hass.config.path("www", "pawsync_feeder", "pawsync-feeder-card.js"))
-    assert copy.is_file()
+    assert any(u.startswith("/pawsync_feeder/pawsync-feeder-card.js?v=") for u in urls)
+    assert not any(u.startswith("/local/") for u in urls)
+    assert not legacy.exists() and not legacy.parent.exists()
     client = await hass_client()
     resp = await client.get("/pawsync_feeder/pawsync-feeder-card.js")
     assert resp.status == 200
@@ -187,8 +188,41 @@ async def test_dashboard_resource(hass: HomeAssistant, cloud) -> None:
     resources = hass.data[LOVELACE_DATA].resources
     await resources.async_load()
     resources.loaded = True
+    # Legacy /local entry (1.3.1-1.3.3) plus a manual duplicate: migrated to one entry.
+    await resources.async_create_item({"res_type": "module", "url": "/local/pawsync_feeder/pawsync-feeder-card.js?v=1.3.3"})
     await resources.async_create_item({"res_type": "module", "url": "/pawsync_feeder/pawsync-feeder-card.js"})
     await _setup(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     items = [r for r in resources.async_items() if "pawsync-feeder-card" in r["url"]]
-    assert len(items) == 1 and items[0]["url"].endswith("?v=1.3.2") and items[0]["type"] == "module"
+    assert len(items) == 1
+    assert items[0]["url"] == "/pawsync_feeder/pawsync-feeder-card.js?v=1.4.0" and items[0]["type"] == "module"
+
+
+async def test_sleep_mode_without_schedule(hass: HomeAssistant, cloud) -> None:
+    """Without a reported schedule the sleep entities are unavailable and send nothing."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    del cloud.status["sleepMode"]
+    await _setup(hass)
+    switch = _eid(hass, "switch", "sleep_mode")
+    assert hass.states.get(switch).state == "unavailable"
+    assert hass.states.get(_eid(hass, "time", "sleep_start")).state == "unavailable"
+    assert hass.states.get(_eid(hass, "time", "sleep_end")).state == "unavailable"
+    # Home Assistant skips unavailable entities: nothing reaches the cloud.
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    assert not [api for api, _ in cloud.calls if api == "setPetSleepMode"]
+    # And the command builder itself refuses to invent a schedule.
+    from custom_components.pawsync_feeder.switch import require_sleep_schedule
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    device = entry.runtime_data.data.devices[DEVICE_ID]
+    with pytest.raises(HomeAssistantError):
+        require_sleep_schedule(device)
+
+
+async def test_sleep_mode_partial_schedule(hass: HomeAssistant, cloud) -> None:
+    """A schedule missing one bound is treated as unknown, never completed with defaults."""
+    cloud.status["sleepMode"] = {"enable": 1, "startClkSec": 79200}
+    await _setup(hass)
+    assert hass.states.get(_eid(hass, "switch", "sleep_mode")).state == "unavailable"
+    assert hass.states.get(_eid(hass, "time", "sleep_end")).state == "unavailable"

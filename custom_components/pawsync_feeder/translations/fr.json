@@ -194,6 +194,9 @@
     },
     "unknown_device": {
       "message": "{device_id} n'est pas un distributeur Pawsync."
+    },
+    "sleep_schedule_unknown": {
+      "message": "Le distributeur n'a pas encore transmis les horaires du mode nuit ; réglez-les dans l'app Pawsync ou attendez le prochain rafraîchissement."
     }
   },
   "services": {

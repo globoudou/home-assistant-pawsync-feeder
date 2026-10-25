@@ -10,10 +10,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import PawsyncDevice
-from .const import DEFAULT_SLEEP_END, DEFAULT_SLEEP_START
 from .coordinator import PawsyncConfigEntry, PawsyncCoordinator
-from .entity import PawsyncEntity, as_bool, as_int, setup_device_entities
-from .switch import sleep_mode
+from .entity import PawsyncEntity, setup_device_entities
+from .switch import require_sleep_schedule, sleep_schedule
 
 PARALLEL_UPDATES = 1
 
@@ -64,20 +63,22 @@ class PawsyncSleepTime(PawsyncEntity, TimeEntity):
         self._field = START if description.key == "sleep_start" else END
 
     @property
+    def available(self) -> bool:
+        return super().available and sleep_schedule(self.device) is not None
+
+    @property
     def native_value(self) -> time | None:
-        sm = sleep_mode(self.device)
-        secs = as_int(sm.get(self._field))
-        return None if secs is None else secs_to_time(secs)
+        schedule = sleep_schedule(self.device)
+        if schedule is None:
+            return None
+        return secs_to_time(schedule[1] if self._field == START else schedule[2])
 
     async def async_set_value(self, value: time) -> None:
-        sm = sleep_mode(self.device)
-        start = sm.get(START, DEFAULT_SLEEP_START)
-        end = sm.get(END, DEFAULT_SLEEP_END)
+        enabled, start, end = require_sleep_schedule(self.device)
         if self._field == START:
             start = time_to_secs(value)
         else:
             end = time_to_secs(value)
-        enabled = bool(as_bool(sm.get("enable", 0)))
         await self._command(
             self.coordinator.client.set_sleep_mode(self.device, enabled, start, end),
             {"sleepMode": {START: start, END: end}},

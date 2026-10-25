@@ -194,6 +194,9 @@
     },
     "unknown_device": {
       "message": "{device_id} is not a Pawsync feeder."
+    },
+    "sleep_schedule_unknown": {
+      "message": "The sleep schedule has not been reported by the feeder yet; set it in the Pawsync app or wait for the next refresh."
     }
   },
   "services": {

@@ -63,11 +63,10 @@ def build_client(hass: HomeAssistant, email: str, password: str) -> PawsyncClien
 
 CARD_URL = "/pawsync_feeder/pawsync-feeder-card.js"
 CARD_FILE = Path(__file__).parent / "www" / "pawsync-feeder-card.js"
-# Copy served by Home Assistant's own /local route, which is available from the very
-# first second of startup (our own route only exists once this integration is set up;
-# a dashboard opened in between caches the failed import until a full page reload).
-LOCAL_SUBDIR = "pawsync_feeder"
-LOCAL_URL = f"/local/{LOCAL_SUBDIR}/pawsync-feeder-card.js"
+# Versions 1.3.1-1.3.3 copied the card to config/www and loaded it from /local.
+# Kept only to migrate those dashboard resources and remove the copied file.
+LEGACY_LOCAL_SUBDIR = "pawsync_feeder"
+LEGACY_LOCAL_URL = f"/local/{LEGACY_LOCAL_SUBDIR}/pawsync-feeder-card.js"
 CARD_URL_KEY = f"{DOMAIN}_card_url"
 
 
@@ -75,7 +74,7 @@ CARD_REGISTERED = f"{DOMAIN}_card_registered"
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
-    """Serve the Lovelace card and load it in every dashboard (once)."""
+    """Serve the Lovelace card from the integration and load it in every dashboard (once)."""
     if hass.data.get(CARD_REGISTERED):
         return
     if hass.http is None:
@@ -92,10 +91,10 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
         )
-        local_ready = await hass.async_add_executor_job(_copy_card_to_www, hass.config.path("www"))
-        url = f"{LOCAL_URL if local_ready else CARD_URL}?v={version}"
+        url = f"{CARD_URL}?v={version}"
         hass.data[CARD_URL_KEY] = url
         add_extra_js_url(hass, url)
+        await hass.async_add_executor_job(_remove_legacy_www_copy, hass.config.path("www"))
     except Exception:
         _LOGGER.exception("Pawsync card could not be registered")
         hass.data[CARD_REGISTERED] = False
@@ -103,24 +102,21 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     _LOGGER.debug("Pawsync card registered at %s", url)
 
 
-def _copy_card_to_www(www: str) -> bool:
-    """Copy the card into config/www; return True if /local already serves that folder.
+def _remove_legacy_www_copy(www: str) -> None:
+    """Delete the card copy written to config/www by versions 1.3.1-1.3.3, if present.
 
-    Home Assistant only registers /local when config/www exists at startup, so on the
-    very first install we keep using our own route until the next restart.
+    Only the file this integration wrote is removed, and its folder only if left empty.
     """
-    www_path = Path(www)
-    served = www_path.is_dir()
-    target = www_path / LOCAL_SUBDIR / CARD_FILE.name
+    folder = Path(www) / LEGACY_LOCAL_SUBDIR
+    target = folder / CARD_FILE.name
     try:
-        source = CARD_FILE.read_bytes()
-        if not target.is_file() or target.read_bytes() != source:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source)
+        if target.is_file() and b"pawsync-feeder-card" in target.read_bytes():
+            target.unlink()
+            _LOGGER.info("Removed legacy card copy %s", target)
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
     except OSError as err:
-        _LOGGER.warning("Could not copy the Pawsync card to %s: %s", target, err)
-        return False
-    return served
+        _LOGGER.debug("Could not remove legacy card copy %s: %s", target, err)
 
 
 async def _async_ensure_dashboard_resource(hass: HomeAssistant) -> None:
@@ -142,7 +138,7 @@ async def _async_ensure_dashboard_resource(hass: HomeAssistant) -> None:
         url = hass.data.get(CARD_URL_KEY)
         if not url:
             return
-        ours = {CARD_URL, LOCAL_URL}
+        ours = {CARD_URL, LEGACY_LOCAL_URL}
         matches = [r for r in resources.async_items() if str(r.get("url", "")).split("?")[0] in ours]
         if not matches:
             await resources.async_create_item({"res_type": "module", "url": url})
