@@ -51,10 +51,8 @@ It builds on the cloud protocol reverse-engineered by the community
 
 ### HACS (recommended)
 
-1. In HACS, open the **⋮** menu → **Custom repositories**.
-2. Add `https://github.com/globoudou/home-assistant-pawsync-feeder`, type **Integration**.
-3. Search for **Pawsync Feeder** and click **Download**.
-4. Restart Home Assistant.
+1. Search for **Pawsync Feeder** and click **Download**.
+2. Restart Home Assistant.
 
 ### Manual
 
