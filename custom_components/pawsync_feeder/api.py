@@ -300,6 +300,30 @@ class PawsyncClient:
             for item in (result or {}).get("wifiInfoList") or []
         }
 
+    async def get_feeding_plans(self, device: PawsyncDevice) -> dict[str, Any]:
+        """Raw feeding-plan list, for diagnostics.
+
+        The response format of getFeedingPlanList is not documented anywhere yet; the
+        app is known to call it, but whether it goes through bypassV2 or the REST API
+        is unverified, so both are tried. The raw answer is returned untouched.
+        """
+        try:
+            return {"via": "bypassV2", "result": await self._bypass(device, "getFeedingPlanList")}
+        except PawsyncAuthError:
+            raise
+        except PawsyncError as first:
+            try:
+                result = await self._call(
+                    "petDeviceManaged", "getFeedingPlanList", {"deviceId": device.device_id}
+                )
+            except PawsyncAuthError:
+                raise
+            except PawsyncError as second:
+                raise PawsyncApiError(
+                    "getFeedingPlanList", None, f"bypassV2: {first}; REST: {second}"
+                ) from second
+            return {"via": "rest", "result": result}
+
     # ------------------------------------------------------------------ commands
 
     async def feed(self, device: PawsyncDevice, grams: int) -> dict[str, Any]:

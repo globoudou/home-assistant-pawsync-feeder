@@ -195,7 +195,7 @@ async def test_dashboard_resource(hass: HomeAssistant, cloud) -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
     items = [r for r in resources.async_items() if "pawsync-feeder-card" in r["url"]]
     assert len(items) == 1
-    assert items[0]["url"] == "/pawsync_feeder/pawsync-feeder-card.js?v=1.4.0" and items[0]["type"] == "module"
+    assert items[0]["url"] == "/pawsync_feeder/pawsync-feeder-card.js?v=1.5.0" and items[0]["type"] == "module"
 
 
 async def test_sleep_mode_without_schedule(hass: HomeAssistant, cloud) -> None:
@@ -226,3 +226,58 @@ async def test_sleep_mode_partial_schedule(hass: HomeAssistant, cloud) -> None:
     await _setup(hass)
     assert hass.states.get(_eid(hass, "switch", "sleep_mode")).state == "unavailable"
     assert hass.states.get(_eid(hass, "time", "sleep_end")).state == "unavailable"
+
+
+async def test_next_meal_date_only_when_certain(hass: HomeAssistant, cloud, freezer) -> None:
+    """Issue #1: a plan limited to some weekdays must not produce a made-up date."""
+    from datetime import datetime
+
+    await hass.config.async_set_time_zone("Europe/Paris")
+    # Thursday 5 Nov 2026, 21:00 local; plan only Mon-Wed 12:30 → nothing today.
+    freezer.move_to(datetime(2026, 11, 5, 20, 0, tzinfo=dt_util.UTC))
+    cloud.schedule = {"nextTime": 45000, "nextMount": 33, "totalMealG": 0}
+    await _setup(hass)
+    state = hass.states.get(_eid(hass, "sensor", "next_meal"))
+    assert state.state == "unknown"
+    assert state.attributes["time"] == "12:30"
+    assert hass.states.get(_eid(hass, "sensor", "next_meal_amount")).state == "33"
+
+
+async def test_next_meal_later_today(hass: HomeAssistant, cloud, freezer) -> None:
+    """When today has meals and the next one is still ahead, the date is today."""
+    from datetime import datetime
+
+    await hass.config.async_set_time_zone("Europe/Paris")
+    freezer.move_to(datetime(2026, 11, 2, 9, 0, tzinfo=dt_util.UTC))  # Monday 10:00 local
+    cloud.schedule = {"nextTime": 45000, "nextMount": 33, "totalMealG": 33}
+    await _setup(hass)
+    state = hass.states.get(_eid(hass, "sensor", "next_meal"))
+    assert state.state == "2026-11-02T11:30:00+00:00"
+    # Today's meal already served: tomorrow is not guaranteed to be a feeding day.
+    freezer.move_to(datetime(2026, 11, 2, 13, 0, tzinfo=dt_util.UTC))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(_eid(hass, "sensor", "next_meal")).state == "unknown"
+
+
+async def test_feeding_plans_in_diagnostics(hass: HomeAssistant, cloud) -> None:
+    """The raw feeding plan answer is kept for diagnostics; failures are harmless."""
+    from custom_components.pawsync_feeder.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    cloud.plans_bypass = {"planList": [{"time": "12:30", "repeat": [1, 2, 3]}]}
+    entry = await _setup(hass)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["feeding_plans"][DEVICE_ID] == {"via": "bypassV2", "result": cloud.plans_bypass}
+
+
+async def test_feeding_plans_unsupported(hass: HomeAssistant, cloud) -> None:
+    from custom_components.pawsync_feeder.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    entry = await _setup(hass)
+    assert hass.states.get(_eid(hass, "sensor", "bowl_weight")).state == "23"
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert "error" in diag["feeding_plans"][DEVICE_ID]

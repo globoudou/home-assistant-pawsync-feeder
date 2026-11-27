@@ -28,6 +28,9 @@ class FakeCloud:
         self.password_ok = True
         self.expire_token_once = False
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.schedule: dict[str, Any] = {"nextTime": 64800, "nextMount": 20, "totalMealG": 60}
+        # None: getFeedingPlanList unsupported on both paths.
+        self.plans_bypass: Any = None
         self.status: dict[str, Any] = {
             "bowlWeight": 23,
             "desiccantRemainTime": 12,
@@ -61,7 +64,7 @@ class FakeCloud:
                 "wifiRssi": -60,
                 "alertCount": 0,
                 "petFood": {"bucketSurplus": 900, "contentRemainTime": 18, "lastFeedingAmount": 20},
-                "scheduleInfo": {"nextTime": 64800, "nextMount": 20, "totalMealG": 60},
+                "scheduleInfo": dict(self.schedule),
                 "firmwareInfos": [{"isMainFw": True, "pluginName": "mainFw", "version": "1.0.5"}],
                 "bowlWeight": 999,  # stale cached value, must be overridden by live status
             },
@@ -100,6 +103,10 @@ class FakeCloud:
                                     "todayFoodIntakeTimes": 1}]})
         if api == "getPetLogList":
             return ok({"petLogList": list(self.logs)})
+        if api == "getFeedingPlanList":
+            if self.plans_bypass is not None and "payload" in data:
+                return ok({"code": 0, "result": self.plans_bypass})
+            return AiohttpClientMockResponse(method, url, json={"code": -11000086, "msg": "illegal argument"})
         if api == "getFirmwareUpdateInfoList":
             return ok({"wifiInfoList": [{"deviceId": DEVICE_ID, "firmUpdateInfos": [
                 {"pluginName": "mainFw", "currentVersion": "1.0.5", "latestVersion": "1.0.7", "upgradeLevel": 1, "releaseNotes": "fixes"}]}]})
@@ -121,6 +128,7 @@ def cloud(aioclient_mock) -> FakeCloud:
         ("deviceManaged", "deviceList4Pet"),
         ("deviceManaged", "bypassV2"),
         ("deviceManaged", "getFirmwareUpdateInfoList"),
+        ("petDeviceManaged", "getFeedingPlanList"),
         ("petManaged", "getPetList"),
         ("petDeviceManaged", "getPetLogList"),
     ):

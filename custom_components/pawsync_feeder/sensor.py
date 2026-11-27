@@ -65,14 +65,38 @@ def _sum_today(logs: list[dict[str, Any]], types: tuple[str, ...]) -> float:
     )
 
 
-def _next_meal(d: PawsyncDevice) -> datetime | None:
+def _next_meal_secs(d: PawsyncDevice) -> int | None:
+    """Time of day of the next scheduled meal (seconds since local midnight)."""
     secs = as_int(_schedule(d).get("nextTime"))
-    if secs is None or secs < 0:
+    if secs is None or not 0 <= secs < 86400:
         return None
-    when = dt_util.start_of_local_day() + timedelta(seconds=int(secs))
-    if when < dt_util.now() - timedelta(minutes=1):
-        when += timedelta(days=1)
-    return when
+    return secs
+
+
+def _next_meal(d: PawsyncDevice) -> datetime | None:
+    """Date and time of the next meal, only when the date is certain.
+
+    The cloud only reports the time of day (nextTime) and today's planned total
+    (totalMealG), not the day. A plan limited to some weekdays makes "the next
+    occurrence of that time" wrong, so a date is only given when the next meal is
+    known to be later today: today has meals planned and that time is still ahead.
+    Otherwise the timestamp is unknown and the time stays in the "time" attribute.
+    """
+    secs = _next_meal_secs(d)
+    if secs is None:
+        return None
+    today_total = as_int(_schedule(d).get("totalMealG"))
+    when = dt_util.start_of_local_day() + timedelta(seconds=secs)
+    if today_total and today_total > 0 and when >= dt_util.now() - timedelta(minutes=1):
+        return when
+    return None
+
+
+def _next_meal_attrs(d: PawsyncDevice, _: PawsyncData) -> dict[str, Any]:
+    secs = _next_meal_secs(d)
+    if secs is None:
+        return {}
+    return {"time": f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"}
 
 
 def _pet_value(key: str) -> Callable[[PawsyncDevice, PawsyncData], Any]:
@@ -86,6 +110,7 @@ def _hopper_percent(d: PawsyncDevice) -> Any:
 @dataclass(frozen=True, kw_only=True)
 class PawsyncSensorDescription(SensorEntityDescription):
     value_fn: Callable[[PawsyncDevice, PawsyncData], Any]
+    attrs_fn: Callable[[PawsyncDevice, PawsyncData], dict[str, Any]] | None = None
     pet: bool = False
     available_offline: bool = False
 
@@ -140,6 +165,7 @@ SENSORS: tuple[PawsyncSensorDescription, ...] = (
         translation_key="next_meal",
         device_class=SensorDeviceClass.TIMESTAMP,
         value_fn=lambda d, _: _next_meal(d),
+        attrs_fn=_next_meal_attrs,
     ),
     PawsyncSensorDescription(
         key="next_meal_amount",
@@ -319,3 +345,8 @@ class PawsyncSensor(PawsyncEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value_fn(self.device, self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        fn = self.entity_description.attrs_fn
+        return fn(self.device, self.coordinator.data) if fn else None

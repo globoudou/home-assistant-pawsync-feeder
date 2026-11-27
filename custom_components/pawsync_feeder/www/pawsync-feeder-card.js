@@ -131,6 +131,14 @@ class PawsyncFeederCard extends HTMLElement {
     return d.toDateString() === today.toDateString() ? hm : `${this._t.tomorrow} ${hm}`;
   }
 
+  // The date is only known when the next meal is later today; otherwise the
+  // integration leaves the timestamp unknown and gives the time of day alone.
+  _nextMeal(map) {
+    const s = this._state(map, "sensor.next_meal");
+    if (s && !["unknown", "unavailable"].includes(s.state)) return this._time(map, "sensor.next_meal");
+    return s?.attributes?.time || "—";
+  }
+
   _press(entityId) {
     this._hass.callService("button", "press", { entity_id: entityId });
   }
@@ -228,7 +236,7 @@ class PawsyncFeederCard extends HTMLElement {
         </div>
       </div>
       <div class="stats">
-        ${stat("mdi:clock-outline", t.next, `${this._time(m, "sensor.next_meal")} · ${this._fmt(m, "sensor.next_meal_amount")}`, "sensor.next_meal")}
+        ${stat("mdi:clock-outline", t.next, `${this._nextMeal(m)} · ${this._fmt(m, "sensor.next_meal_amount")}`, "sensor.next_meal")}
         ${stat("mdi:cat", t.lastMeal, this._time(m, "sensor.last_eaten", true), "sensor.last_eaten")}
         ${stat("mdi:food", t.eaten, this._fmt(m, "sensor.eaten_today"), "sensor.eaten_today")}
         ${stat("mdi:shaker", t.dispensed, this._fmt(m, "sensor.dispensed_today"), "sensor.dispensed_today")}

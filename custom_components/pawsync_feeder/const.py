@@ -24,6 +24,7 @@ MIN_SCAN_INTERVAL = 1
 MAX_SCAN_INTERVAL = 60
 
 FIRMWARE_REFRESH_HOURS = 6
+PLANS_REFRESH_HOURS = 6
 
 # Extra meal portion (grams). One app "portion" is ~11 g.
 DEFAULT_PORTION_G = 11

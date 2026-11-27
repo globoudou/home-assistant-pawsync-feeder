@@ -26,6 +26,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     FIRMWARE_REFRESH_HOURS,
+    PLANS_REFRESH_HOURS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,6 +42,8 @@ class PawsyncData:
     pets: dict[str, dict[str, Any]] = field(default_factory=dict)
     logs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     firmware: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    # Raw feeding plans (diagnostics only until their format is known).
+    feeding_plans: dict[str, Any] = field(default_factory=dict)
 
     def pet_for(self, device: PawsyncDevice) -> dict[str, Any] | None:
         if device.pet_id in (None, "", 0):
@@ -67,6 +70,8 @@ class PawsyncCoordinator(DataUpdateCoordinator[PawsyncData]):
         )
         self.client = client
         self._firmware_checked: datetime | None = None
+        self._plans_checked: datetime | None = None
+        self._plans: dict[str, Any] = {}
         self._firmware: dict[str, list[dict[str, Any]]] = {}
         # Per-device extra meal size, driven by the "portion" number entity.
         self.portions: dict[str, int] = {}
@@ -135,9 +140,24 @@ class PawsyncCoordinator(DataUpdateCoordinator[PawsyncData]):
             except PawsyncError as err:
                 _LOGGER.debug("Firmware check failed: %s", err)
 
+        if devices and (
+            self._plans_checked is None
+            or now - self._plans_checked > timedelta(hours=PLANS_REFRESH_HOURS)
+        ):
+            self._plans_checked = now
+            for device in devices:
+                try:
+                    self._plans[device.device_id] = await client.get_feeding_plans(device)
+                except PawsyncAuthError:
+                    raise
+                except PawsyncError as err:
+                    self._plans[device.device_id] = {"error": str(err)}
+                    _LOGGER.debug("Feeding plans unavailable for %s: %s", device.device_id, err)
+
         return PawsyncData(
             devices={d.device_id: d for d in devices},
             pets=pets,
             logs=logs,
             firmware=self._firmware,
+            feeding_plans=self._plans,
         )

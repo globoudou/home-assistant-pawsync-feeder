@@ -106,13 +106,18 @@
         "name": "Desiccant remaining"
       },
       "next_meal": {
-        "name": "Next meal"
+        "name": "Next meal",
+        "state_attributes": {
+          "time": {
+            "name": "Time"
+          }
+        }
       },
       "next_meal_amount": {
         "name": "Next meal amount"
       },
       "planned_daily_total": {
-        "name": "Planned daily total"
+        "name": "Planned for today"
       },
       "last_dispensed": {
         "name": "Last dispensed"

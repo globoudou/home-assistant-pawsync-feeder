@@ -41,6 +41,7 @@ async def async_get_config_entry_diagnostics(
             "pets": data.pets,
             "logs": data.logs,
             "firmware": data.firmware,
+            "feeding_plans": data.feeding_plans,
         },
         TO_REDACT,
     )
